@@ -1,0 +1,989 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Velocity Watch</title>
+<style>
+/* Base: shared-design-tokens.css (Landmark Group gold + Raleway — see ../shared-design-tokens.css)
+   Mood: "surge-radar" — a dark, late-night control-room monitor for a demand-planning desk
+   watching live sell-through across ~28 SKUs. Gold signs the brand (kicker, rules, focus rings);
+   the red/amber/green stockout-risk convention established in 02-catalogue-health carries over
+   unchanged so the two prototypes read as one family of tools. */
+@import url('https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --bg: #14161A;
+  --bg-raised: #1C1F24;
+  --bg-sunken: #0F1114;
+  --border: #2B2F36;
+  --border-strong: #3B4048;
+  --text: #EDEEF0;
+  --text-muted: #9BA1AA;
+  --text-faint: #676E78;
+
+  --gold: #DAA900;
+  --gold-ink: #F0C23D;
+  --gold-soft: rgba(218, 169, 0, 0.14);
+
+  --good: #33B37B;
+  --good-soft: rgba(51, 179, 123, 0.12);
+  --warn: #E0982A;
+  --warn-soft: rgba(224, 152, 42, 0.14);
+  --bad: #E5493F;
+  --bad-soft: rgba(229, 73, 63, 0.15);
+  --bad-glow: rgba(229, 73, 63, 0.35);
+
+  --font-display: 'Raleway', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'Raleway', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ease: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Header                                                                  */
+/* ---------------------------------------------------------------------- */
+
+header { margin-bottom: 22px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+
+header .kicker {
+  font-weight: 700;
+  font-size: 10.5px;
+  color: var(--gold-ink);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  margin: 0 0 8px;
+}
+
+header h1 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(22px, 3vw, 29px);
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin: 0 0 6px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--gold);
+  display: inline-block;
+}
+
+header p {
+  color: var(--text-muted);
+  margin: 10px 0 0;
+  font-size: 13px;
+  max-width: 58ch;
+  line-height: 1.55;
+}
+
+.clock {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock .live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  margin-right: 6px;
+  box-shadow: 0 0 0 0 rgba(51,179,123,0.5);
+  animation: pulse 1.8s var(--ease) infinite;
+}
+
+@keyframes pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(51,179,123,0.45); }
+  70%  { box-shadow: 0 0 0 6px rgba(51,179,123,0); }
+  100% { box-shadow: 0 0 0 0 rgba(51,179,123,0); }
+}
+
+.clock .label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+
+.clock .time {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 2px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Scorecards                                                              */
+/* ---------------------------------------------------------------------- */
+
+.scorecards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+.scorecard {
+  background: var(--bg-raised);
+  padding: 14px 16px 13px;
+}
+
+.scorecard .stat {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.scorecard.critical .stat { color: var(--bad); }
+.scorecard.warning .stat { color: var(--warn); }
+.scorecard.healthy .stat { color: var(--good); }
+
+.scorecard .stat-label {
+  font-size: 10px;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-top: 4px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Layout                                                                  */
+/* ---------------------------------------------------------------------- */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .layout { grid-template-columns: 1fr; }
+}
+
+.panel {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.controls {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+input[type="search"], select {
+  font-family: var(--font-body);
+  font-size: 13px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  border-radius: 5px;
+  padding: 7px 10px;
+}
+
+input[type="search"]:focus, select:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-soft);
+}
+
+input[type="search"] { min-width: 200px; }
+
+.controls .count {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  align-self: center;
+}
+
+/* ---------------------------------------------------------------------- */
+/* SKU table                                                              */
+/* ---------------------------------------------------------------------- */
+
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+
+th {
+  color: var(--text-faint);
+  font-weight: 600;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--bg-sunken);
+  position: sticky;
+  top: 0;
+}
+
+tbody tr { cursor: pointer; transition: background 0.15s var(--ease); }
+tbody tr:hover { background: var(--gold-soft); }
+tbody tr.selected { background: rgba(218,169,0,0.18); }
+tbody tr.row-surging { background: rgba(229,73,63,0.08); }
+
+.sku-name { font-weight: 600; color: var(--text); }
+.sku-cat { color: var(--text-faint); font-size: 11px; margin-top: 1px; }
+
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; }
+
+.badge.critical { background: var(--bad-soft); color: var(--bad); }
+.badge.critical::before { background: var(--bad); }
+.badge.warning  { background: var(--warn-soft); color: var(--warn); }
+.badge.warning::before { background: var(--warn); }
+.badge.healthy  { background: var(--good-soft); color: var(--good); }
+.badge.healthy::before { background: var(--good); }
+
+.hours-cell.critical { color: var(--bad); font-weight: 700; }
+.hours-cell.warning { color: var(--warn); font-weight: 700; }
+.hours-cell.healthy { color: var(--text-muted); }
+
+canvas.spark { display: block; }
+
+.hero-tag {
+  font-size: 9px;
+  color: var(--gold-ink);
+  border: 1px solid rgba(240,194,61,0.4);
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-left: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Detail panel                                                            */
+/* ---------------------------------------------------------------------- */
+
+.detail { padding: 18px 18px 20px; position: sticky; top: 16px; }
+
+.detail-empty {
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.detail-empty .icon { font-size: 26px; margin-bottom: 10px; opacity: 0.5; }
+
+.detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 4px; }
+
+.detail-head h2 {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+  line-height: 1.3;
+}
+
+.detail-cat { color: var(--text-faint); font-size: 11.5px; margin: 2px 0 14px; }
+
+.detail-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dstat {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 10px;
+}
+
+.dstat .v {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 19px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dstat.critical .v { color: var(--bad); }
+.dstat.warning .v { color: var(--warn); }
+
+.dstat .l {
+  font-size: 9.5px;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+.chart-wrap {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 10px 6px;
+  margin-bottom: 14px;
+}
+
+.chart-wrap .chart-caption {
+  font-size: 10px;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+}
+
+.alert-banner {
+  background: var(--bad-soft);
+  border: 1px solid rgba(229,73,63,0.4);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  animation: alertIn 0.4s var(--ease);
+}
+
+@keyframes alertIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.alert-banner .t {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--bad);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.alert-banner .t .dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--bad);
+  animation: pulse-bad 1s var(--ease) infinite;
+}
+
+@keyframes pulse-bad {
+  0% { box-shadow: 0 0 0 0 var(--bad-glow); }
+  70% { box-shadow: 0 0 0 7px rgba(229,73,63,0); }
+  100% { box-shadow: 0 0 0 0 rgba(229,73,63,0); }
+}
+
+.alert-banner .m {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+button {
+  font-family: var(--font-body);
+  cursor: pointer;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 13px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-sunken);
+  color: var(--text);
+  transition: all 0.18s var(--ease);
+}
+
+button:hover { border-color: var(--gold); color: var(--gold-ink); }
+
+button.primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #1B1500;
+}
+
+button.primary:hover { background: var(--gold-ink); border-color: var(--gold-ink); color: #1B1500; }
+
+button.danger {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #fff;
+}
+
+button.danger:hover { background: #ff5c51; border-color: #ff5c51; color: #fff; }
+
+button:disabled { opacity: 0.55; cursor: default; }
+
+button.confirmed {
+  background: var(--good-soft);
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.surge-btn-wrap { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+.surge-btn-wrap .note {
+  font-size: 10.5px;
+  color: var(--text-faint);
+  margin-top: 8px;
+  line-height: 1.5;
+}
+
+.surge-status {
+  font-size: 11px;
+  color: var(--gold-ink);
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.not-hero-note {
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  line-height: 1.6;
+}
+
+::selection { background: var(--gold-soft); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ==========================================================================
+// Velocity Watch — real-time demand-surge / stockout predictor (prototype)
+// All data below is synthetic. No LLM calls anywhere in this file: every
+// number on screen is produced by the deterministic math in this <script>.
+// ==========================================================================
+
+// --------------------------------------------------------------------------
+// 1. Deterministic PRNG so the "last 24h" history looks organic but is
+//    reproducible across reloads (no Math.random — a demo shouldn't reshuffle
+//    itself every refresh).
+// --------------------------------------------------------------------------
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Builds a 24-point hourly units/hour history that random-walks around
+// baseVelocity, always ending near baseVelocity (so "current velocity",
+// the average of the last 3 points, is close to the intended base).
+function genHistory(seed, baseVelocity) {
+  const rand = mulberry32(seed);
+  const points = [];
+  let v = baseVelocity * (0.75 + rand() * 0.3);
+  for (let h = 0; h < 24; h++) {
+    const drift = (rand() - 0.5) * baseVelocity * 0.35;
+    v = Math.max(0, v + drift);
+    // pull gently back toward baseVelocity so the series doesn't wander off
+    v = v + (baseVelocity - v) * 0.18;
+    points.push(Math.round(v * 10) / 10);
+  }
+  return points;
+}
+
+// --------------------------------------------------------------------------
+// 2. Catalogue — ~28 synthetic SKUs, Landmark-style categories.
+//    hero:true marks the 2 SKUs meaningfully wired to "Simulate Demand
+//    Surge" (see SURGE section) so the demo is reliable to run live;
+//    every SKU still gets a real, correctly-computed risk tier from its
+//    own history, it's only the animated live-surge button that is
+//    restricted to the hero SKUs.
+// --------------------------------------------------------------------------
+const RAW_SKUS = [
+  { id: "VW-001", name: "Track Pants — Trend Edit",        category: "Apparel",     stock: 18,  baseVelocity: 3.5 },
+  { id: "VW-002", name: "Kurta Set — Festive",              category: "Apparel",     stock: 42,  baseVelocity: 2.1 },
+  { id: "VW-003", name: "Formal Shirt — Premium",           category: "Apparel",     stock: 220, baseVelocity: 1.2 },
+  { id: "VW-004", name: "Denim Jacket — Core",               category: "Apparel",     stock: 65,  baseVelocity: 0.8 },
+  { id: "VW-005", name: "Loungewear Set — Limited",         category: "Apparel",     stock: 30,  baseVelocity: 4.0 },
+  { id: "VW-006", name: "Running Shoes — Trend Edit",       category: "Footwear",    stock: 14,  baseVelocity: 2.8 },
+  { id: "VW-007", name: "Canvas Sneakers — Classic",        category: "Footwear",    stock: 95,  baseVelocity: 1.0, hero: true },
+  { id: "VW-008", name: "Sports Trainers — Premium",        category: "Footwear",    stock: 20,  baseVelocity: 1.1 },
+  { id: "VW-009", name: "Ankle Boots — Core",               category: "Footwear",    stock: 55,  baseVelocity: 0.5 },
+  { id: "VW-010", name: "Monsoon Sandals — Limited",        category: "Footwear",    stock: 10,  baseVelocity: 2.0 },
+  { id: "VW-011", name: "Back-to-School Backpack Set",      category: "Kids",        stock: 48,  baseVelocity: 0.6 },
+  { id: "VW-012", name: "Kids Party Dress — Premium",       category: "Kids",        stock: 33,  baseVelocity: 1.8 },
+  { id: "VW-013", name: "School Uniform Set — Core",        category: "Kids",        stock: 70,  baseVelocity: 0.9 },
+  { id: "VW-014", name: "Toys & Games Combo",                category: "Kids",        stock: 22,  baseVelocity: 4.5 },
+  { id: "VW-015", name: "Premium Sunglasses — Trend Edit",  category: "Accessories", stock: 40,  baseVelocity: 1.3 },
+  { id: "VW-016", name: "Leather Belt — Limited",           category: "Accessories", stock: 60,  baseVelocity: 0.7 },
+  { id: "VW-017", name: "Watches & Wearables — Core",       category: "Accessories", stock: 16,  baseVelocity: 2.2 },
+  { id: "VW-018", name: "Silk Scarf",                        category: "Accessories", stock: 8,   baseVelocity: 1.6 },
+  { id: "VW-019", name: "Bags & Accessories Tote",           category: "Accessories", stock: 90,  baseVelocity: 1.0 },
+  { id: "VW-020", name: "Bath Towel Set — Trend Edit",      category: "Home",        stock: 25,  baseVelocity: 2.6 },
+  { id: "VW-021", name: "Curtains & Rugs — Premium",        category: "Home",        stock: 140, baseVelocity: 0.9 },
+  { id: "VW-022", name: "Home Decor Cushion Cover",          category: "Home",        stock: 18,  baseVelocity: 3.1 },
+  { id: "VW-023", name: "Bedding & Linen Set",               category: "Home",        stock: 50,  baseVelocity: 1.1 },
+  { id: "VW-024", name: "Fragrance Edit EDT — Core",        category: "Beauty",      stock: 12,  baseVelocity: 2.05 },
+  { id: "VW-025", name: "Skincare Routine Kit",              category: "Beauty",      stock: 70,  baseVelocity: 1.0 },
+  { id: "VW-026", name: "Makeup Essentials Kit — Premium",  category: "Beauty",      stock: 26,  baseVelocity: 1.5, hero: true },
+  { id: "VW-027", name: "Haircare Combo — Limited",         category: "Beauty",      stock: 34,  baseVelocity: 0.6 },
+  { id: "VW-028", name: "Body Lotion Range",                 category: "Beauty",      stock: 15,  baseVelocity: 1.9 },
+];
+
+const skus = RAW_SKUS.map((s, i) => ({
+  ...s,
+  hero: !!s.hero,
+  history: genHistory(1000 + i * 37, s.baseVelocity),
+  surging: false,
+  surgeTimer: null,
+  surgeTick: 0,
+}));
+
+// --------------------------------------------------------------------------
+// 3. Core math — the real, non-LLM stockout prediction.
+// --------------------------------------------------------------------------
+
+// "Current velocity" = average of the most recent 3 hourly points, i.e. the
+// recent-window rate, not the full 24h average — this is what should react
+// to a live surge.
+function currentVelocity(sku) {
+  const n = sku.history.length;
+  const window = sku.history.slice(Math.max(0, n - 3));
+  const sum = window.reduce((a, b) => a + b, 0);
+  return sum / window.length;
+}
+
+function hoursToStockout(sku) {
+  const v = currentVelocity(sku);
+  if (!v || v <= 0.01) return Infinity;
+  return sku.stock / v;
+}
+
+function riskTier(hours) {
+  if (hours < 6) return "critical";
+  if (hours < 24) return "warning";
+  return "healthy";
+}
+
+function formatHours(hours) {
+  if (!isFinite(hours)) return "—";
+  if (hours < 1) return Math.max(1, Math.round(hours * 60)) + "m";
+  if (hours < 100) return hours.toFixed(1) + "h";
+  return Math.round(hours) + "h";
+}
+
+// --------------------------------------------------------------------------
+// 4. Sparkline rendering — plain <canvas>, no charting library.
+// --------------------------------------------------------------------------
+function drawSparkline(canvas, data, opts) {
+  opts = opts || {};
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const w = opts.width || canvas.clientWidth || 100;
+  const h = opts.height || canvas.clientHeight || 28;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  if (!data.length) return;
+  const max = Math.max(...data, 0.1);
+  const min = 0;
+  const pad = opts.pad != null ? opts.pad : 3;
+  const stepX = (w - pad * 2) / (data.length - 1 || 1);
+
+  function xy(i) {
+    const x = pad + i * stepX;
+    const ratio = (data[i] - min) / (max - min || 1);
+    const y = h - pad - ratio * (h - pad * 2);
+    return [x, y];
+  }
+
+  // fill under curve
+  ctx.beginPath();
+  data.forEach((d, i) => {
+    const [x, y] = xy(i);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(w - pad, h - pad);
+  ctx.lineTo(pad, h - pad);
+  ctx.closePath();
+  ctx.fillStyle = opts.fill || "rgba(218,169,0,0.10)";
+  ctx.fill();
+
+  // line
+  ctx.beginPath();
+  data.forEach((d, i) => {
+    const [x, y] = xy(i);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = opts.stroke || "#DAA900";
+  ctx.lineWidth = opts.lineWidth || 1.6;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  // last-point dot
+  const [lx, ly] = xy(data.length - 1);
+  ctx.beginPath();
+  ctx.arc(lx, ly, opts.dot || 2.4, 0, Math.PI * 2);
+  ctx.fillStyle = opts.stroke || "#DAA900";
+  ctx.fill();
+}
+
+// --------------------------------------------------------------------------
+// 5. UI state + render
+// --------------------------------------------------------------------------
+const app = document.getElementById("app");
+let selectedId = skus[0] ? skus[0].id : null;
+let search = "";
+let filterCategory = "All";
+let clockSeconds = 0;
+const categories = ["All", ...Array.from(new Set(skus.map(s => s.category)))];
+const actionState = {}; // per-sku confirmed action state: 'reorder' | 'reprice'
+
+function visibleSkus() {
+  return skus.filter(s => {
+    if (filterCategory !== "All" && s.category !== filterCategory) return false;
+    if (search && !(s.name.toLowerCase().includes(search.toLowerCase()) || s.id.toLowerCase().includes(search.toLowerCase()))) return false;
+    return true;
+  });
+}
+
+function sortedForDisplay(list) {
+  const order = { critical: 0, warning: 1, healthy: 2 };
+  return list.slice().sort((a, b) => {
+    const ha = hoursToStockout(a), hb = hoursToStockout(b);
+    const ta = riskTier(ha), tb = riskTier(hb);
+    if (order[ta] !== order[tb]) return order[ta] - order[tb];
+    return ha - hb;
+  });
+}
+
+function scoreCounts() {
+  let critical = 0, warning = 0, healthy = 0, unitsAtRisk = 0;
+  skus.forEach(s => {
+    const h = hoursToStockout(s);
+    const t = riskTier(h);
+    if (t === "critical") { critical++; unitsAtRisk += s.stock; }
+    else if (t === "warning") { warning++; unitsAtRisk += s.stock; }
+    else healthy++;
+  });
+  return { critical, warning, healthy, unitsAtRisk };
+}
+
+function esc(str) {
+  return String(str).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function render() {
+  const counts = scoreCounts();
+  const list = sortedForDisplay(visibleSkus());
+  const selected = skus.find(s => s.id === selectedId) || null;
+
+  app.innerHTML = `
+    <header>
+      <div>
+        <div class="kicker">Velocity Watch · Demand Intelligence</div>
+        <h1>Live Stockout Radar</h1>
+        <p>Rolling sales-velocity across ${skus.length} SKUs, refreshed against the last 24 hourly readings.
+        Hours-to-stockout = current stock ÷ recent-window velocity, recomputed on every tick.</p>
+      </div>
+      <div class="clock">
+        <div class="label"><span class="live-dot"></span>Monitoring</div>
+        <div class="time" id="clock-time">t + ${clockSeconds}s</div>
+      </div>
+    </header>
+
+    <div class="scorecards">
+      <div class="scorecard critical"><div class="stat">${counts.critical}</div><div class="stat-label">Critical &lt; 6h</div></div>
+      <div class="scorecard warning"><div class="stat">${counts.warning}</div><div class="stat-label">Warning &lt; 24h</div></div>
+      <div class="scorecard healthy"><div class="stat">${counts.healthy}</div><div class="stat-label">Healthy</div></div>
+      <div class="scorecard"><div class="stat">${Math.round(counts.unitsAtRisk).toLocaleString()}</div><div class="stat-label">Units at risk</div></div>
+    </div>
+
+    <div class="layout">
+      <div class="panel">
+        <div class="controls">
+          <label>Search
+            <input type="search" id="search-input" placeholder="SKU name or ID…" value="${esc(search)}" />
+          </label>
+          <label>Category
+            <select id="cat-select">
+              ${categories.map(c => `<option value="${esc(c)}" ${c === filterCategory ? "selected" : ""}>${esc(c)}</option>`).join("")}
+            </select>
+          </label>
+          <div class="count">${list.length} of ${skus.length} SKUs</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Category</th>
+              <th class="num">Velocity (u/h)</th>
+              <th class="num">Stock</th>
+              <th class="num">Stockout in</th>
+              <th>Trend (24h)</th>
+              <th>Risk</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.map(s => {
+              const h = hoursToStockout(s);
+              const tier = riskTier(h);
+              const vel = currentVelocity(s);
+              return `
+              <tr data-id="${s.id}" class="${s.id === selectedId ? "selected" : ""} ${s.surging ? "row-surging" : ""}">
+                <td>
+                  <div class="sku-name">${esc(s.name)}${s.hero ? '<span class="hero-tag">Live demo</span>' : ""}</div>
+                  <div class="sku-cat">${s.id}</div>
+                </td>
+                <td>${esc(s.category)}</td>
+                <td class="num">${vel.toFixed(1)}</td>
+                <td class="num">${Math.round(s.stock)}</td>
+                <td class="num hours-cell ${tier}">${formatHours(h)}</td>
+                <td><canvas class="spark" data-spark="${s.id}" width="96" height="28"></canvas></td>
+                <td><span class="badge ${tier}">${tier}</span></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel detail" id="detail-panel">
+        ${selected ? renderDetail(selected) : `<div class="detail-empty"><div class="icon">◈</div>Select a SKU on the left to open its live velocity chart and stockout controls.</div>`}
+      </div>
+    </div>
+  `;
+
+  // paint sparklines after innerHTML is in the DOM
+  list.forEach(s => {
+    const c = app.querySelector(`canvas[data-spark="${s.id}"]`);
+    if (c) {
+      const tier = riskTier(hoursToStockout(s));
+      const stroke = tier === "critical" ? "#E5493F" : tier === "warning" ? "#E0982A" : "#DAA900";
+      const fill = tier === "critical" ? "rgba(229,73,63,0.12)" : tier === "warning" ? "rgba(224,152,42,0.12)" : "rgba(218,169,0,0.10)";
+      drawSparkline(c, s.history, { width: 96, height: 28, stroke, fill });
+    }
+  });
+
+  if (selected) {
+    const big = app.querySelector("#detail-chart");
+    if (big) {
+      const tier = riskTier(hoursToStockout(selected));
+      const stroke = tier === "critical" ? "#E5493F" : tier === "warning" ? "#E0982A" : "#DAA900";
+      const fill = tier === "critical" ? "rgba(229,73,63,0.14)" : tier === "warning" ? "rgba(224,152,42,0.12)" : "rgba(218,169,0,0.10)";
+      drawSparkline(big, selected.history, { width: big.clientWidth || 356, height: 150, stroke, fill, lineWidth: 2.2, dot: 3.5, pad: 6 });
+    }
+  }
+
+  wireEvents();
+}
+
+function renderDetail(s) {
+  const h = hoursToStockout(s);
+  const tier = riskTier(h);
+  const vel = currentVelocity(s);
+  const wentCriticalDuringSurge = s.surging && tier === "critical";
+  const action = actionState[s.id];
+
+  return `
+    <div class="detail-head">
+      <div>
+        <h2>${esc(s.name)}</h2>
+      </div>
+      <span class="badge ${tier}">${tier}</span>
+    </div>
+    <div class="detail-cat">${esc(s.category)} · ${s.id}</div>
+
+    ${(tier === "critical") ? `
+      <div class="alert-banner">
+        <div class="t"><span class="dot"></span>Stockout risk: critical</div>
+        <div class="m">Projected stockout in ${formatHours(h)} at the current sell-through rate${s.surging ? " — rate is still climbing." : "."} Recommend acting now.</div>
+        <div class="action-row">
+          <button class="danger" data-action="reorder" data-id="${s.id}" ${action === "reorder" ? "disabled" : ""}>${action === "reorder" ? "✓ Reorder submitted" : "Reorder Now"}</button>
+          <button data-action="reprice" data-id="${s.id}" ${action === "reprice" ? "disabled" : ""} class="${action === "reprice" ? "confirmed" : ""}">${action === "reprice" ? "✓ Price increased 15%" : "Increase Price 15%"}</button>
+        </div>
+      </div>
+    ` : ""}
+
+    <div class="detail-stats">
+      <div class="dstat ${tier}"><div class="v">${vel.toFixed(1)}</div><div class="l">Units / hr</div></div>
+      <div class="dstat"><div class="v">${Math.round(s.stock)}</div><div class="l">Units in stock</div></div>
+      <div class="dstat ${tier}"><div class="v">${formatHours(h)}</div><div class="l">Stockout ETA</div></div>
+    </div>
+
+    <div class="chart-wrap">
+      <div class="chart-caption">Velocity, last 24h${s.surging ? " · LIVE SURGE" : ""}</div>
+      <canvas id="detail-chart" width="356" height="150"></canvas>
+    </div>
+
+    ${s.hero ? `
+      <div class="surge-btn-wrap">
+        <button class="primary" id="surge-btn" data-id="${s.id}" ${s.surging ? "disabled" : ""}>
+          ${s.surging ? "Surge in progress…" : "⚡ Simulate Demand Surge"}
+        </button>
+        ${s.surging ? `<div class="surge-status">Live: velocity climbing tick ${s.surgeTick}/${SURGE_TICKS} — chart and ETA above are updating in real time.</div>` : ""}
+        <div class="note">Runs a real ~9s setInterval simulation: velocity is pushed onto an accelerating curve every 220ms, stock is depleted to match, and hours-to-stockout / risk tier are recalculated from that live data on every tick — this is not a canned animation.</div>
+      </div>
+    ` : `
+      <div class="not-hero-note">"Simulate Demand Surge" is wired live for 2 hero SKUs only (Canvas Sneakers — Classic, Makeup Essentials Kit — Premium) so the demo stays reliable — every other SKU's numbers above are still real, just not animated on demand.</div>
+    `}
+  `;
+}
+
+// --------------------------------------------------------------------------
+// 6. SURGE — the "wow" moment. Real interval-driven data mutation.
+// --------------------------------------------------------------------------
+const SURGE_TICKS = 40;          // number of animation steps
+const SURGE_TICK_MS = 220;       // wall-clock ms per step  -> ~8.8s total
+const SURGE_SIM_HOURS_PER_TICK = 0.12; // simulated hours consumed per tick
+
+function startSurge(sku) {
+  if (sku.surging) return;
+  sku.surging = true;
+  sku.surgeTick = 0;
+  const rand = mulberry32(Date.now() & 0xffff);
+  let alreadyCritical = false;
+
+  sku.surgeTimer = setInterval(() => {
+    sku.surgeTick++;
+    const progress = sku.surgeTick / SURGE_TICKS; // 0 -> 1
+
+    // Ease-in acceleration: demand surges build momentum rather than
+    // jumping instantly — multiplier grows from 1x to ~22x along an
+    // accelerating (progress^2.2) curve, plus small noise for realism.
+    const multiplier = 1 + Math.pow(progress, 2.2) * 21 + (rand() - 0.5) * 1.2;
+    const newVelocityPoint = Math.max(0.1, sku.baseVelocity * multiplier);
+
+    // slide the 24h window forward by one tick
+    sku.history.shift();
+    sku.history.push(Math.round(newVelocityPoint * 10) / 10);
+
+    // deplete stock consistently with the velocity just recorded
+    const consumed = newVelocityPoint * SURGE_SIM_HOURS_PER_TICK;
+    sku.stock = Math.max(0, sku.stock - consumed);
+
+    // recompute the real metrics from the mutated data
+    const hours = hoursToStockout(sku);
+    const tier = riskTier(hours);
+
+    if (tier === "critical" && !alreadyCritical) {
+      alreadyCritical = true; // fires the alert banner + action buttons via render()
+    }
+
+    if (sku.surgeTick >= SURGE_TICKS || sku.stock <= 0) {
+      clearInterval(sku.surgeTimer);
+      sku.surgeTimer = null;
+      sku.surging = false;
+    }
+
+    render();
+  }, SURGE_TICK_MS);
+
+  render();
+}
+
+// --------------------------------------------------------------------------
+// 7. Event wiring
+// --------------------------------------------------------------------------
+function wireEvents() {
+  const searchInput = app.querySelector("#search-input");
+  if (searchInput) {
+    searchInput.addEventListener("input", (e) => {
+      search = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const again = app.querySelector("#search-input");
+      if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+    });
+  }
+
+  const catSelect = app.querySelector("#cat-select");
+  if (catSelect) {
+    catSelect.addEventListener("change", (e) => {
+      filterCategory = e.target.value;
+      render();
+    });
+  }
+
+  app.querySelectorAll("tbody tr[data-id]").forEach(row => {
+    row.addEventListener("click", () => {
+      selectedId = row.getAttribute("data-id");
+      render();
+    });
+  });
+
+  const surgeBtn = app.querySelector("#surge-btn");
+  if (surgeBtn) {
+    surgeBtn.addEventListener("click", () => {
+      const id = surgeBtn.getAttribute("data-id");
+      const sku = skus.find(s => s.id === id);
+      if (sku) startSurge(sku);
+    });
+  }
+
+  app.querySelectorAll("[data-action]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-id");
+      const act = btn.getAttribute("data-action");
+      actionState[id] = act;
+      render();
+    });
+  });
+}
+
+// --------------------------------------------------------------------------
+// 8. Background clock tick (cosmetic — shows the monitor is "live")
+// --------------------------------------------------------------------------
+setInterval(() => {
+  clockSeconds++;
+  const clockEl = document.getElementById("clock-time");
+  if (clockEl) clockEl.textContent = "t + " + clockSeconds + "s";
+}, 1000);
+
+render();
+</script>
+</body>
+</html>
